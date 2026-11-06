@@ -1,0 +1,436 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Dart graph</title>
+<style>
+  :root {
+    --bg: #f7f6f3;
+    --ink: #1c1917;
+    --muted: #57534e;
+    --rule: #e7e5e4;
+    --line: #d6d3d1;
+  }
+  * { box-sizing: border-box; }
+  html, body { height: 100%; margin: 0; }
+  body {
+    display: flex;
+    background: #fff;
+    color: var(--ink);
+    font: 14px/1.4 "DejaVu Sans", "Segoe UI", sans-serif;
+  }
+  aside {
+    width: 360px;
+    flex: none;
+    border-right: 1px solid var(--line);
+    background: #fff;
+    display: flex;
+    flex-direction: column;
+    min-height: 0;
+  }
+  .brand {
+    padding: 16px 18px 8px;
+    font-size: 13px;
+    letter-spacing: 0.08em;
+    color: #1e3a5f;
+  }
+  #list { overflow: auto; padding: 4px 12px 12px; }
+  .expr {
+    display: grid;
+    grid-template-columns: 18px 1fr;
+    gap: 8px;
+    border: 1px solid var(--rule);
+    border-left: 4px solid var(--c);
+    border-radius: 8px;
+    padding: 10px 10px 8px;
+    margin-bottom: 10px;
+    accent-color: var(--c);
+  }
+  .expr.off { opacity: 0.45; }
+  .eye {
+    width: 16px;
+    height: 16px;
+    margin-top: 3px;
+    border-radius: 50%;
+    border: 2px solid var(--c);
+    background: var(--c);
+    padding: 0;
+    cursor: pointer;
+  }
+  .expr.off .eye { background: transparent; }
+  .name { font-weight: 600; color: var(--c); margin-bottom: 4px; }
+  label.slider { display: block; margin-top: 8px; color: var(--muted); font-size: 12px; }
+  label.slider input { width: 100%; margin: 3px 0 0; }
+  .meta { margin-top: 6px; font-size: 13px; color: var(--ink); }
+  .side-foot { margin-top: auto; padding: 12px 18px 16px; color: var(--muted); font-size: 12px; border-top: 1px solid var(--rule); }
+  .fresh {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    margin: 4px 12px 12px;
+    color: var(--ink);
+    font-size: 13px;
+  }
+  .graph { flex: 1; min-width: 0; display: flex; flex-direction: column; background: var(--bg); }
+  .stage, .plot { position: relative; min-height: 0; }
+  .stage { flex: 1; }
+  .plot { flex: 1.15; border-top: 1px solid var(--line); background: #fff; }
+  canvas { position: absolute; inset: 0; width: 100%; height: 100%; }
+  .transport {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    padding: 8px 14px;
+    background: #fff;
+    border-top: 1px solid var(--line);
+  }
+  #play {
+    border: 1px solid var(--line);
+    background: #fff;
+    border-radius: 6px;
+    padding: 4px 12px;
+    font: inherit;
+    cursor: pointer;
+  }
+  #time { flex: 1; }
+  #clock { width: 64px; text-align: right; color: var(--muted); font-variant-numeric: tabular-nums; }
+  @media (max-width: 800px) {
+    body { display: block; height: auto; }
+    aside { width: auto; border-right: 0; border-bottom: 1px solid var(--line); }
+    .graph { height: 140vh; }
+  }
+</style>
+</head>
+<body>
+<aside>
+  <div class="brand">MATERIALS</div>
+  <div id="list"></div>
+  <label class="fresh"><input id="fresh" type="checkbox"> Show the fresh dart of each material</label>
+  <p class="side-foot">Each slider belongs to one material. The right side draws every material that is switched on. A 40 N hit sets the squash range. Mass is 1 g, the spring is 800 N/m, and the barrel is 30 cm. Thickness in the animation is magnified.</p>
+</aside>
+<section class="graph">
+  <div class="stage"><canvas id="stage"></canvas></div>
+  <div class="transport">
+    <button id="play" type="button">Play</button>
+    <input id="time" type="range" min="0" max="1000" value="0">
+    <span id="clock">0 ms</span>
+  </div>
+  <div class="plot"><canvas id="chart"></canvas></div>
+</section>
+<script>
+const specs = [
+  { id: "rigid", name: "Rigid polymer", color: "#1e3a5f", factor: 1, rate: 0.25 },
+  { id: "rubber", name: "Elastomer", color: "#0f766e", factor: 1, rate: 0.25 },
+  { id: "foam", name: "PU foam", color: "#c2410c", factor: 1, rate: 0.25 },
+];
+const shown = Object.fromEntries(specs.map((spec) => [spec.id, true]));
+let data = null;
+let timer = null;
+let playing = false;
+let fraction = 0;
+const PLAY_SECONDS = 4.5;
+
+const list = document.getElementById("list");
+const freshBox = document.getElementById("fresh");
+const playButton = document.getElementById("play");
+const timeInput = document.getElementById("time");
+
+function buildList() {
+  specs.forEach((spec) => {
+    const row = document.createElement("article");
+    row.className = "expr";
+    row.style.setProperty("--c", spec.color);
+    row.dataset.id = spec.id;
+    row.innerHTML = `
+      <button class="eye" type="button" aria-pressed="true" aria-label="Show ${spec.name}"></button>
+      <div>
+        <div class="name">${spec.name}</div>
+        <label class="slider">Deformation factor
+          <input data-key="factor" type="range" min="0.5" max="3" step="0.1" value="${spec.factor}">
+        </label>
+        <label class="slider">Current deform
+          <input data-key="rate" type="range" min="0" max="1" step="0.01" value="${spec.rate}">
+        </label>
+        <div class="meta"></div>
+      </div>`;
+    row.querySelector(".eye").addEventListener("click", () => {
+      shown[spec.id] = !shown[spec.id];
+      row.classList.toggle("off", !shown[spec.id]);
+      row.querySelector(".eye").setAttribute("aria-pressed", shown[spec.id] ? "true" : "false");
+      draw();
+    });
+    row.querySelectorAll("input").forEach((input) => input.addEventListener("input", schedule));
+    list.appendChild(row);
+  });
+}
+
+function query() {
+  const parts = [];
+  specs.forEach((spec) => {
+    const row = list.querySelector(`[data-id="${spec.id}"]`);
+    const factor = row.querySelector('[data-key="factor"]').value;
+    const rate = row.querySelector('[data-key="rate"]').value;
+    parts.push(`${spec.id}_factor=${factor}&${spec.id}_rate=${rate}`);
+  });
+  return parts.join("&");
+}
+
+function visibleRows() {
+  if (!data) return [];
+  return data.materials.filter((row) => shown[row.id]);
+}
+
+function duration() {
+  const rows = visibleRows();
+  let tmax = 0.02;
+  rows.forEach((row) => {
+    const t = row.shot.t;
+    if (t.length) tmax = Math.max(tmax, t[t.length - 1]);
+  });
+  return tmax;
+}
+
+function sample(shot, time) {
+  const t = shot.t;
+  const last = t.length - 1;
+  if (last < 0) return { x: 0, v: 0, squash: 0 };
+  if (time <= t[0]) return { x: shot.x_cm[0], v: shot.v[0], squash: shot.squash_mm[0] };
+  if (time >= t[last]) return { x: shot.x_cm[last], v: shot.v[last], squash: shot.squash_mm[last] };
+  let lo = 0;
+  let hi = last;
+  while (hi - lo > 1) {
+    const mid = (lo + hi) >> 1;
+    if (t[mid] < time) lo = mid;
+    else hi = mid;
+  }
+  const span = t[hi] - t[lo] || 1;
+  const mix = (time - t[lo]) / span;
+  const mixOf = (key) => shot[key][lo] + (shot[key][hi] - shot[key][lo]) * mix;
+  return { x: mixOf("x_cm"), v: mixOf("v"), squash: mixOf("squash_mm") };
+}
+
+function fit(canvas) {
+  const rect = canvas.parentElement.getBoundingClientRect();
+  const dpr = window.devicePixelRatio || 1;
+  const w = Math.max(10, rect.width);
+  const h = Math.max(10, rect.height);
+  canvas.width = Math.floor(w * dpr);
+  canvas.height = Math.floor(h * dpr);
+  const ctx = canvas.getContext("2d");
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  return { ctx, w, h };
+}
+
+function drawStage() {
+  const { ctx, w, h } = fit(document.getElementById("stage"));
+  ctx.clearRect(0, 0, w, h);
+  ctx.fillStyle = "#f7f6f3";
+  ctx.fillRect(0, 0, w, h);
+  const rows = visibleRows();
+  ctx.fillStyle = "#57534e";
+  ctx.font = "13px sans-serif";
+  ctx.fillText("Shot along the barrel", 16, 22);
+  if (!rows.length) return;
+  const time = fraction * duration();
+  const top = 36;
+  const bottom = 16;
+  const left = 118;
+  const right = 24;
+  const laneH = (h - top - bottom) / rows.length;
+  const plotW = w - left - right;
+  rows.forEach((row, i) => {
+    const spec = specs.find((item) => item.id === row.id);
+    const y = top + laneH * i;
+    const mid = y + laneH * 0.5;
+    const here = sample(row.shot, time);
+    ctx.strokeStyle = "#d6d3d1";
+    ctx.lineWidth = 1;
+    ctx.beginPath();
+    ctx.moveTo(left, mid - 8);
+    ctx.lineTo(w - right, mid - 8);
+    ctx.moveTo(left, mid + 8);
+    ctx.lineTo(w - right, mid + 8);
+    ctx.stroke();
+    ctx.strokeStyle = "#a8a29e";
+    ctx.setLineDash([3, 3]);
+    const muzzle = left + plotW;
+    ctx.beginPath();
+    ctx.moveTo(muzzle, y + 8);
+    ctx.lineTo(muzzle, y + laneH - 8);
+    ctx.stroke();
+    ctx.setLineDash([]);
+    const length = Math.max(6, row.length_mm - here.squash);
+    const fatten = 1 + 2 * here.squash / row.length_mm;
+    const bodyW = Math.max(8, (length / (data.barrel_cm * 10)) * plotW);
+    const bodyH = Math.min(laneH * 0.62, 16 * fatten);
+    const x = left + (Math.min(here.x, data.barrel_cm) / data.barrel_cm) * plotW;
+    ctx.fillStyle = spec.color;
+    ctx.fillRect(x, mid - bodyH / 2, bodyW, bodyH);
+    ctx.fillStyle = spec.color;
+    ctx.font = "13px sans-serif";
+    ctx.fillText(row.name, 14, mid - 2);
+    ctx.fillStyle = "#57534e";
+    ctx.font = "12px sans-serif";
+    const speed = row.shot.exited ? `${row.shot.exit_speed.toFixed(0)} m/s` : `stops ${row.shot.reached_cm.toFixed(0)} cm`;
+    ctx.fillText(speed, 14, mid + 14);
+  });
+}
+
+function seriesOf(rows) {
+  const lines = [];
+  rows.forEach((row) => {
+    const spec = specs.find((item) => item.id === row.id);
+    lines.push({ color: spec.color, shot: row.shot, dash: false, name: row.name });
+    if (freshBox.checked) lines.push({ color: spec.color, shot: row.fresh, dash: true, name: `${row.name} fresh` });
+  });
+  return lines;
+}
+
+function drawChart() {
+  const { ctx, w, h } = fit(document.getElementById("chart"));
+  ctx.clearRect(0, 0, w, h);
+  ctx.fillStyle = "#fff";
+  ctx.fillRect(0, 0, w, h);
+  const left = 56;
+  const right = 18;
+  const top = 28;
+  const bottom = 42;
+  const plotW = w - left - right;
+  const plotH = h - top - bottom;
+  const rows = visibleRows();
+  const lines = seriesOf(rows);
+  let vmax = 20;
+  lines.forEach((line) => line.shot.v.forEach((v) => { if (v > vmax) vmax = v; }));
+  vmax = Math.ceil(vmax / 10) * 10;
+  const xmax = data ? data.barrel_cm : 30;
+  ctx.strokeStyle = "#e7e5e4";
+  ctx.lineWidth = 1;
+  ctx.font = "12px sans-serif";
+  ctx.fillStyle = "#57534e";
+  const step = vmax > 80 ? 20 : 10;
+  for (let tick = 0; tick <= vmax; tick += step) {
+    const y = top + plotH - (tick / vmax) * plotH;
+    ctx.beginPath();
+    ctx.moveTo(left, y);
+    ctx.lineTo(w - right, y);
+    ctx.stroke();
+    ctx.fillText(String(Math.round(tick)), 16, y + 4);
+  }
+  ctx.fillText("speed (m/s)", 12, 16);
+  ctx.fillText("distance along the barrel (cm)", left, h - 10);
+  for (let cm = 0; cm <= xmax; cm += 5) {
+    const x = left + (cm / xmax) * plotW;
+    if (cm % 10 === 0) ctx.fillText(String(cm), x - 6, h - 24);
+  }
+  lines.forEach((line) => {
+    ctx.strokeStyle = line.color;
+    ctx.lineWidth = line.dash ? 1.25 : 2.25;
+    ctx.setLineDash(line.dash ? [5, 4] : []);
+    ctx.beginPath();
+    line.shot.x_cm.forEach((x, i) => {
+      const px = left + (Math.min(Math.max(x, 0), xmax) / xmax) * plotW;
+      const py = top + plotH - (line.shot.v[i] / vmax) * plotH;
+      if (i === 0) ctx.moveTo(px, py);
+      else ctx.lineTo(px, py);
+    });
+    ctx.stroke();
+  });
+  ctx.setLineDash([]);
+  const time = fraction * duration();
+  rows.forEach((row) => {
+    const spec = specs.find((item) => item.id === row.id);
+    const here = sample(row.shot, time);
+    const px = left + (Math.min(Math.max(here.x, 0), xmax) / xmax) * plotW;
+    const py = top + plotH - (Math.max(here.v, 0) / vmax) * plotH;
+    ctx.fillStyle = spec.color;
+    ctx.beginPath();
+    ctx.arc(px, py, 4.5, 0, Math.PI * 2);
+    ctx.fill();
+  });
+  let legendX = left + 8;
+  ctx.font = "12px sans-serif";
+  rows.forEach((row) => {
+    const spec = specs.find((item) => item.id === row.id);
+    ctx.fillStyle = spec.color;
+    ctx.fillRect(legendX, 8, 14, 3);
+    ctx.fillStyle = "#57534e";
+    ctx.fillText(row.name, legendX + 18, 13);
+    legendX += ctx.measureText(row.name).width + 36;
+  });
+  if (freshBox.checked) {
+    ctx.fillStyle = "#57534e";
+    ctx.fillText("dashed = fresh", legendX, 13);
+  }
+}
+
+function draw() {
+  document.getElementById("clock").textContent = `${Math.round(fraction * duration() * 1000)} ms`;
+  timeInput.value = String(Math.round(fraction * 1000));
+  drawStage();
+  drawChart();
+}
+
+function fillMeta() {
+  if (!data) return;
+  data.materials.forEach((row) => {
+    const card = list.querySelector(`[data-id="${row.id}"] .meta`);
+    const speed = row.shot.exited ? `${row.shot.exit_speed.toFixed(0)} m/s` : "does not exit";
+    const fresh = row.fresh.exited ? `${row.fresh.exit_speed.toFixed(0)}` : "0";
+    card.textContent = `${row.max_squash_mm.toFixed(2)} mm range · now ${row.squash_mm.toFixed(2)} mm · ${speed} (fresh ${fresh})`;
+  });
+}
+
+async function refresh() {
+  const response = await fetch(`/api/compare?${query()}`);
+  if (!response.ok) return;
+  data = await response.json();
+  fillMeta();
+  draw();
+}
+
+function schedule() {
+  clearTimeout(timer);
+  timer = setTimeout(refresh, 120);
+}
+
+function stop() {
+  playing = false;
+  playButton.textContent = "Play";
+}
+
+function tick(now) {
+  if (!playing) return;
+  if (!tick.last) tick.last = now;
+  const wall = Math.min(0.05, (now - tick.last) / 1000);
+  tick.last = now;
+  fraction = Math.min(1, fraction + wall / PLAY_SECONDS);
+  draw();
+  if (fraction >= 1) stop();
+  else requestAnimationFrame(tick);
+}
+
+playButton.addEventListener("click", () => {
+  if (playing) {
+    stop();
+    return;
+  }
+  if (fraction >= 1) fraction = 0;
+  playing = true;
+  playButton.textContent = "Pause";
+  tick.last = 0;
+  requestAnimationFrame(tick);
+});
+timeInput.addEventListener("input", () => {
+  stop();
+  fraction = Number(timeInput.value) / 1000;
+  draw();
+});
+freshBox.addEventListener("change", draw);
+window.addEventListener("resize", draw);
+
+buildList();
+refresh();
+</script>
+</body>
+</html>

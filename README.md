@@ -20,5 +20,27 @@ The model currently assumes that all air seals are perfect, and mass is conserve
 
 
 The simulation results are shown using matplotlib, and the exit fps is printed to the console. The remaining plunger travel when the dart exits the barrel is also shown.
+
+## Conference talk
+
+`conference_talk.py` is a symposium video of the barrel-length study. The unmeasured spring is calibrated to the six chronograph means, the residual is shown, and a one-at-a-time sensitivity ranks friction, leak, and foam modulus at fixed mass.
+
+```bash
+python3 -m venv .venv
+.venv/bin/pip install -r requirements.txt
+.venv/bin/python conference_talk.py
+```
+
+The talk is written to `outputs/conference_talk.mp4`. `design_talk.py` adds the projectile-structure slides (a crushable nose, a thin tail, and the comparison against a solid cylinder and a uniform shell) and rebuilds that file. `ia_visualize.py` is the earlier exploratory animation of the same model.
+
+## Deformation page
+
+`dart_ui.py` serves a page with one pair of sliders per material. Every material that is switched on is drawn together on the right: an animation of the shot, and speed against distance.
+
+```bash
+.venv/bin/python dart_ui.py
+```
+
+Open `http://127.0.0.1:8765`.
  
 <img width="800" height="921" alt="image" src="https://github.com/user-attachments/assets/b468b317-f38e-4938-9238-24627486b7cb" />
