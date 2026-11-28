@@ -127,6 +127,9 @@ class Blaster:
     # `joint_leak_diameter`. Both default to "no joints".
     joints: tuple = ()
     joint_leak_diameter: float = 0.0
+    # How far into the barrel the dart's rear face already sits when loaded
+    # (barrel overlapping the mount or nozzle). The dart travels L - dart_start.
+    dart_start: float = 0.0
 
     @property
     def swept_volume(self) -> float:
@@ -294,7 +297,7 @@ def simulate(
         frics[i] = friction
         steps = i + 1
 
-        if x2 >= barrel_length and v2 >= 0.0:
+        if x2 >= barrel_length - b.dart_start and v2 >= 0.0:
             exited = True
             exit_speed = v2
             exit_time = i * dt

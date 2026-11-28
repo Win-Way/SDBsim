@@ -24,20 +24,23 @@ A 30 cm barrel holds more air than the plunger can push into it. The dart only k
 
 ## What is left
 
-Two things, and they are tangled.
+Three things, and the first two are tangled.
 
 1. **The stroke.** Every extra centimetre of stroke moves the peak about 4 cm down the barrel with the same spring. A 7 cm stroke puts the peak near 28 cm. The IA measured 5.0 cm.
 2. **The chronograph on short barrels.** The data step from 22.5 to 30 cm is +19 m/s; the step before it was +1. No gas model does that. The calibrated model is 11–13 m/s high on all three short barrels and 10 m/s low at 30 cm. The IA put the muzzle against the chronograph. On a short barrel the dart leaves with pressure still behind it, and the puff of air ahead of the dart can trip the first sensor early, which reads low. At 30 cm the gauge pressure is about zero at exit, so the reading is clean. That matches the sign of every residual.
+
+3. **Where the dart starts.** `Blaster(dart_start=...)` lets the loaded dart sit part way into the barrel, so it travels L − d. With the measured 5 cm stroke and the spring refit, d = 3 cm brings the error from 9.6 to 8.0 m/s and the 7.5 cm barrel from 48 to 37 m/s, the measured value. The peak only moves from 19 to 22 cm, and the 46 → 65 jump is still not there. Past 4 cm the 7.5 cm barrel starves. Starting the dart with less force than friction changes nothing; 1.4 N is about 11 kPa, which the plunger passes almost at once. Holding the dart back makes the fit worse and moves the peak toward the breech.
 
 If the stroke is really longer than 5 cm, the model peak moves toward 30. If the short barrels were under-read, the measured peak moves toward 23. Both could be true. Neither is a fit.
 
 ## Measure, in this order
 
 1. **Stroke and bore.** Prime the blaster, measure how far the plunger rod travels. Measure the plunger tube inside diameter, or fill it with water and read the volume. Put the numbers into `Blaster(stroke=..., r_plunger=...)` and rerun the script.
-2. **Chronograph distance.** Set it 20–30 cm from the muzzle. Shoot 22.5 cm and 30 cm alternately, five each. If 22.5 cm comes up to ~55 m/s, the short barrels were under-read.
-3. **Joints, last.** Build 30 cm as 15 + 15 and compare with 22.5 + 7.5.
+2. **Dart start.** Load a dart and measure how far its back sits inside the barrel, or how far the barrel overlaps the mount. Put it into `Blaster(dart_start=...)`.
+3. **Chronograph distance.** Set it 20–30 cm from the muzzle. Shoot 22.5 cm and 30 cm alternately, five each. If 22.5 cm comes up to ~55 m/s, the short barrels were under-read.
+4. **Joints, last.** Build 30 cm as 15 + 15 and compare with 22.5 + 7.5.
 
-Do step 1 before any refit. A spring fitted to a wrong stroke hides the real problem.
+Do steps 1 and 2 before any refit. A spring fitted to a wrong stroke hides the real problem.
 
 ## The one-line check you can do without the code
 

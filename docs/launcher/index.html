@@ -1,0 +1,522 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Inside the Shot</title>
+<meta name="description" content="Watch the Physics IA formula and the time-stepped simulation fire the same springer launcher, side by side, in 3D.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@75..100,500..800&family=IBM+Plex+Sans:wght@400;500;600&family=IBM+Plex+Mono:wght@400;500&display=swap">
+<style>
+/* Layout: one stage (the 3D launcher pair) with its controls, then readouts, then charts, then notes. Orange is the dart; slate is the IA formula; navy is the simulation. */
+:root {
+  --paper: #eef1f4; --sheet: #ffffff; --ink: #16202c; --muted: #5a6572; --rule: #d3d9e0; --grid: #e7ebef;
+  --ia: #7a8594; --sim: #1f4e8c; --dart: #d9692b; --accent-bg: #fbe9de;
+  --display: "Archivo", "Arial Narrow", system-ui, sans-serif;
+  --body: "IBM Plex Sans", system-ui, -apple-system, sans-serif;
+  --mono: "IBM Plex Mono", ui-monospace, Menlo, monospace;
+}
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--paper); color: var(--ink); font: 16px/1.6 var(--body); }
+.wrap { max-width: 1120px; margin: 0 auto; padding: 32px max(16px, env(safe-area-inset-right)) 72px max(16px, env(safe-area-inset-left)); display: grid; gap: 28px; }
+h1, h2 { font-family: var(--display); font-stretch: 80%; margin: 0; line-height: 1.1; text-wrap: balance; }
+h1 { font-size: clamp(2.2rem, 5.5vw, 3.6rem); font-weight: 800; }
+h2 { font-size: clamp(1.4rem, 3vw, 1.9rem); font-weight: 700; }
+p { margin: 0; }
+.col { max-width: 68ch; display: grid; gap: 12px; }
+.eyebrow { font: 500 0.74rem/1 var(--mono); letter-spacing: 0.08em; text-transform: uppercase; color: var(--muted); }
+.num { font-family: var(--mono); font-variant-numeric: tabular-nums; }
+
+.stage { background: var(--sheet); border: 1px solid var(--rule); border-radius: 6px; overflow: hidden; display: grid; }
+#view { position: relative; height: min(62vh, 560px); min-height: 340px; }
+#view canvas { display: block; }
+.tag { font: 600 13px var(--body); padding: 4px 8px; border-radius: 3px; color: #fff; white-space: nowrap; pointer-events: none; }
+.tag.ia { background: var(--ia); } .tag.sim { background: var(--sim); }
+.tag.small { background: transparent; color: var(--muted); font: 500 11px var(--mono); padding: 0; }
+.clock { position: absolute; left: 14px; top: 12px; font: 500 0.95rem var(--mono); background: rgba(255,255,255,.85); padding: 6px 10px; border-radius: 4px; pointer-events: none; }
+.hint { position: absolute; right: 14px; top: 12px; font-size: 0.78rem; color: var(--muted); pointer-events: none; }
+
+.controls { border-top: 1px solid var(--rule); padding: 14px 16px; display: flex; flex-wrap: wrap; gap: 14px 26px; align-items: center; }
+.controls .grp { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.controls label, .controls .lab { font-size: 0.82rem; color: var(--muted); }
+button { font: 500 0.88rem var(--body); border: 1px solid var(--rule); background: var(--sheet); color: var(--ink); border-radius: 4px; padding: 7px 12px; cursor: pointer; }
+button:hover { border-color: var(--ink); }
+button:focus-visible, input:focus-visible, select:focus-visible { outline: 2px solid var(--dart); outline-offset: 2px; }
+button.primary { background: var(--ink); color: #fff; border-color: var(--ink); min-width: 84px; }
+.seg { display: inline-flex; border: 1px solid var(--rule); border-radius: 4px; overflow: hidden; }
+.seg button { border: 0; border-right: 1px solid var(--rule); border-radius: 0; padding: 7px 10px; font-family: var(--mono); font-size: 0.82rem; }
+.seg button:last-child { border-right: 0; }
+.seg button[aria-pressed="true"] { background: var(--dart); color: #fff; }
+#scrub { width: min(320px, 70vw); accent-color: var(--dart); }
+#stroke, #start { width: 140px; accent-color: var(--sim); }
+select { font: 0.85rem var(--body); padding: 6px; border-radius: 4px; border: 1px solid var(--rule); background: var(--sheet); color: var(--ink); }
+
+.legend-bar { display: grid; gap: 4px; min-width: 240px; }
+.legend-bar .bar { height: 10px; border-radius: 2px; background: linear-gradient(90deg, #2b59c3 0%, #e3e9f0 14%, #f6c453 57%, #ef7d2d 72%, #9e0f2b 100%); }
+.legend-bar .ticks { position: relative; height: 14px; font: 10px var(--mono); color: var(--muted); }
+.legend-bar .ticks span { position: absolute; transform: translateX(-50%); }
+
+.readouts { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 320px), 1fr)); gap: 16px; }
+.card { background: var(--sheet); border: 1px solid var(--rule); border-top: 3px solid var(--c); border-radius: 6px; padding: 16px 18px; display: grid; gap: 10px; min-width: 0; }
+.card.ia { --c: var(--ia); } .card.sim { --c: var(--sim); } .card.data { --c: var(--dart); }
+.card h3 { margin: 0; font: 700 1.05rem var(--display); font-stretch: 90%; color: var(--c); }
+.card dl { margin: 0; display: grid; grid-template-columns: 1fr auto; gap: 4px 12px; font-size: 0.9rem; }
+.card dt { color: var(--muted); }
+.card dd { margin: 0; font-family: var(--mono); font-variant-numeric: tabular-nums; text-align: right; }
+.card .big { font: 600 1.9rem/1 var(--mono); font-variant-numeric: tabular-nums; }
+.card .sub { font-size: 0.82rem; color: var(--muted); }
+
+.charts { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 340px), 1fr)); gap: 16px; }
+.fig { background: var(--sheet); border: 1px solid var(--rule); border-radius: 6px; padding: 16px; display: grid; gap: 8px; min-width: 0; }
+.fig.wide { grid-column: 1 / -1; }
+.fig h3 { margin: 0; font: 600 0.95rem var(--body); }
+.fig svg { width: 100%; height: auto; display: block; }
+.fig .cap { font-size: 0.85rem; color: var(--muted); }
+.legend { display: flex; flex-wrap: wrap; gap: 4px 16px; font-size: 0.82rem; color: var(--muted); }
+.legend span { display: inline-flex; align-items: center; gap: 6px; }
+.key { width: 20px; border-top: 2.5px solid currentColor; display: inline-block; }
+.key.dash { border-top-style: dashed; }
+.key.dot { width: 9px; height: 9px; border: 0; border-radius: 50%; background: currentColor; }
+.ax { stroke: var(--rule); } .gl { stroke: var(--grid); }
+.tk { fill: var(--muted); font: 11px var(--mono); } .lbl { fill: var(--muted); font: 12px var(--body); }
+.note { fill: var(--ink); font: 500 12px var(--body); }
+
+.watch { display: grid; gap: 1px; background: var(--rule); border: 1px solid var(--rule); border-radius: 6px; overflow: hidden; }
+.watch > div { background: var(--sheet); padding: 16px 18px; display: grid; grid-template-columns: 9rem minmax(0, 1fr); gap: 16px; }
+.watch b.when { font: 500 0.8rem var(--mono); color: var(--dart); padding-top: 3px; }
+@media (max-width: 560px) { .watch > div { grid-template-columns: 1fr; gap: 4px; } }
+footer { font-size: 0.85rem; color: var(--muted); border-top: 1px solid var(--rule); padding-top: 16px; display: grid; gap: 8px; max-width: 80ch; }
+code { font: 0.88em var(--mono); }
+@media (prefers-reduced-motion: reduce) { * { scroll-behavior: auto; } }
+</style>
+<script type="importmap">
+{ "imports": {
+  "three": "https://unpkg.com/three@0.160.0/build/three.module.js",
+  "three/addons/": "https://unpkg.com/three@0.160.0/examples/jsm/"
+} }
+</script>
+</head>
+<body>
+<div class="wrap">
+
+<header class="col">
+  <span class="eyebrow">Your Physics IA, fired twice</span>
+  <h1>Inside the Shot</h1>
+  <p>Both launchers below use the measurements from your IA: plunger radius 1.5 cm, 5 cm stroke, bore 0.64 cm, 1 g dart, 1.4 N friction. The top one follows the IA's formula, where the plunger compresses instantly and Boyle's law gives the pressure. The bottom one is the simulation, which moves the plunger and the dart together, 5 µs at a time, with air squeezing through the connecting tube. The air is coloured by its pressure.</p>
+</header>
+
+<div class="stage">
+  <div id="view" aria-label="3D view of two launchers firing: the IA formula on top, the simulation below">
+    <div class="clock" id="clock">t = 0.00 ms</div>
+    <div class="hint">drag to orbit · scroll to zoom</div>
+  </div>
+  <div class="controls">
+    <div class="grp">
+      <button class="primary" id="play">Pause</button>
+      <button id="restart">Restart</button>
+      <input type="range" id="scrub" min="0" max="1000" value="0" aria-label="Time in the shot">
+    </div>
+    <div class="grp">
+      <span class="lab">Barrel (cm)</span>
+      <div class="seg" id="barrels" role="group" aria-label="Barrel length"></div>
+    </div>
+    <div class="grp">
+      <label for="stroke">Plunger stroke <b class="num" id="strokeVal">5.0</b> cm</label>
+      <input type="range" id="stroke" min="4" max="9" step="0.5" value="5">
+    </div>
+    <div class="grp">
+      <label for="start">Dart starts <b class="num" id="startVal">0.0</b> cm into barrel</label>
+      <input type="range" id="start" min="0" max="5" step="0.5" value="0">
+    </div>
+    <div class="grp">
+      <label for="slow">Slow motion</label>
+      <select id="slow">
+        <option value="250">250× slower</option>
+        <option value="600" selected>600× slower</option>
+        <option value="1500">1500× slower</option>
+        <option value="4000">4000× slower</option>
+      </select>
+    </div>
+    <div class="legend-bar" aria-label="Colour scale for air pressure above atmospheric">
+      <span class="lab">Air pressure above atmosphere (kPa)</span>
+      <div class="bar"></div>
+      <div class="ticks"><span style="left:7%">−</span><span style="left:14%">0</span><span style="left:40%">10</span><span style="left:65%">100</span><span style="left:90%">1000</span></div>
+    </div>
+  </div>
+</div>
+
+<div class="readouts">
+  <div class="card ia">
+    <h3>IA formula</h3>
+    <div><span class="big" id="ia-exit">–</span> <span class="sub">m/s at the muzzle</span></div>
+    <dl>
+      <dt>Plunger travel</dt><dd id="ia-xp">–</dd>
+      <dt>Air behind dart</dt><dd id="ia-p">–</dd>
+      <dt>Dart speed now</dt><dd id="ia-v">–</dd>
+      <dt>Time to leave barrel</dt><dd id="ia-t">–</dd>
+    </dl>
+  </div>
+  <div class="card sim">
+    <h3>Simulation</h3>
+    <div><span class="big" id="sim-exit">–</span> <span class="sub">m/s at the muzzle</span></div>
+    <dl>
+      <dt>Plunger travel</dt><dd id="sim-xp">–</dd>
+      <dt>Air behind dart</dt><dd id="sim-p">–</dd>
+      <dt>Dart speed now</dt><dd id="sim-v">–</dd>
+      <dt>Time to leave barrel</dt><dd id="sim-t">–</dd>
+    </dl>
+  </div>
+  <div class="card data">
+    <h3>Your chronograph</h3>
+    <div><span class="big" id="data-v">–</span> <span class="sub">m/s, mean of 5 shots ± 4</span></div>
+    <dl>
+      <dt>Barrel</dt><dd id="data-L">–</dd>
+      <dt>Taped joints</dt><dd id="data-j">–</dd>
+      <dt>IA formula error</dt><dd id="data-eia">–</dd>
+      <dt>Simulation error</dt><dd id="data-esim">–</dd>
+    </dl>
+  </div>
+</div>
+
+<div class="charts">
+  <div class="fig wide">
+    <h3>Exit speed against barrel length</h3>
+    <div class="legend">
+      <span style="color:var(--ia)"><i class="key dash"></i>IA formula</span>
+      <span style="color:var(--sim)"><i class="key"></i>Simulation</span>
+      <span style="color:var(--dart)"><i class="key dot"></i>Your six means ± 4 m/s</span>
+    </div>
+    <svg id="cLen" viewBox="0 0 900 340" role="img" aria-label="Exit speed against barrel length"></svg>
+    <p class="cap">Change the stroke and both curves move. A longer stroke means more air, which pushes the simulation's peak further down the barrel.</p>
+  </div>
+  <div class="fig">
+    <h3>Dart speed during the shot</h3>
+    <svg id="cV" viewBox="0 0 440 280" role="img" aria-label="Dart speed against time for both models"></svg>
+    <p class="cap">The IA dart passes 60 m/s within its first 2 cm of barrel. The simulated dart waits about 2 ms for pressure to build, then speeds up over the next several milliseconds.</p>
+  </div>
+  <div class="fig">
+    <h3>Air pressure behind the dart</h3>
+    <svg id="cP" viewBox="0 0 440 280" role="img" aria-label="Gauge pressure behind the dart against time for both models"></svg>
+    <p class="cap">Instant compression squeezes 35 cm³ of air into the 1.4 cm³ tube: about 25 atmospheres. The real plunger never gets close, because the dart starts moving and making room while the plunger is still on its way.</p>
+  </div>
+</div>
+
+<section class="col" style="max-width:none">
+  <span class="eyebrow">What to watch, in shot order</span>
+  <h2>Where the two models part ways</h2>
+  <div class="watch">
+    <div><b class="when">t = 0</b><p>The IA plunger jumps to the end of its stroke in no time at all. The simulated plunger is a 15 g mass on a spring, so it takes milliseconds to get moving, and air starts leaking into the barrel as soon as it does.</p></div>
+    <div><b class="when">first 2 ms</b><p>In the IA model the dart starts with 25 atmospheres behind it and leaves almost at once. In the simulation the dart stays put until the force from the pressure beats the 1.4 N of friction you measured.</p></div>
+    <div><b class="when">middle of the shot</b><p>Both pieces move at the same time. The dart opens up room behind itself while the plunger is still squeezing, so pressure peaks at only about 1.5 atmospheres. Near 80% of its stroke, the air pushing back on the plunger matches the spring and the plunger stops.</p></div>
+    <div><b class="when">long barrels</b><p>Once the gauge pressure drops below about 11 kPa, the push is weaker than friction and the dart slows down. Later the air behind it falls below atmospheric and pulls it backward. That is why speed falls after the peak. Your hypothesis described this, but the IA formula keeps the speed high.</p></div>
+    <div><b class="when">try this</b><p>Set the barrel to 30 cm and slide the stroke up to 8 cm. More air moves the simulation's peak toward your 30 cm reading. Measuring the real stroke with a ruler is the quickest way to test the model.</p></div>
+    <div><b class="when">and this</b><p>Slide "dart starts" to 3 cm. If the barrel slides over the blaster's mount, a loaded dart already sits a few centimetres inside it and leaves sooner. At 3 cm the simulation's 7.5 cm barrel drops to 37 m/s, your exact reading, and the error over all six barrels falls from 9.6 to 8.0 m/s. Measure where the back of a loaded dart sits to check it.</p></div>
+  </div>
+</section>
+
+<footer>
+  <p>Simulation: a JavaScript port of <code>ia_model.py</code> from the SDBsim project, checked against the Python version by <code>model.test.mjs</code> (exit speeds agree to 0.05 m/s). Spring 800 N/m, preload 3.5 cm and plunger mass 15 g are estimates, because the IA did not measure them. They stay fixed when you change the stroke or the dart start. The IA launcher always starts its dart at the breech.</p>
+  <p>IA formula: plotted exactly as written in the sample calculation. Two small notes on it. First, the work–energy theorem gives v² = 2∫a dx, and the formula uses ∫a dx, so taken on its own terms it is √2 too low. It is still above the data, because instant compression is the bigger error. Second, its own terms at 7.5 cm add up to v² = 6373, which is 79.8 m/s; the sample calculation shows 84.</p>
+  <p>After the dart leaves, it is drawn flying at its exit speed with no air drag.</p>
+</footer>
+</div>
+
+<script type="module">
+import * as THREE from "three";
+import { OrbitControls } from "three/addons/controls/OrbitControls.js";
+import { CSS2DRenderer, CSS2DObject } from "three/addons/renderers/CSS2DRenderer.js";
+import { simulate, iaShot, iaSpeed, speedAlong, PATM, GEOM, TUBE_RADIUS, DATA, JOINTS } from "./model.js";
+
+// ---------- state ----------
+const S = { L: 30, stroke: 5, start: 0, playing: true, tau: -0.6, slow: 600 };
+let sim, ia, tEnd;
+const PRE = -0.6; // ms of "primed, waiting" before the trigger
+
+function recompute() {
+  const stroke = S.stroke / 100, barrel = S.L / 100;
+  sim = simulate({ stroke, barrel, dartStart: S.start / 100, every: 4 });
+  ia = iaShot({ stroke, barrel });
+  sim.tm = sim.t.map(t => t * 1000); ia.tm = ia.t.map(t => t * 1000);
+  tEnd = Math.max(sim.exitTime, ia.exitTime) * 1000 + 2.5;
+  buildBarrels();
+  drawCharts();
+  fillStatic();
+}
+
+// state of a model at shot time tau (ms)
+function at(m, tau, isIA) {
+  const strokeCm = S.stroke;
+  if (tau < 0) return { xp: 0, xd: 0, v: 0, p1: 0, p2: 0, out: false };
+  const tm = m.tm, n = tm.length;
+  const exitMs = m.exitTime * 1000;
+  if (tau >= tm[n - 1]) {
+    const last = n - 1;
+    const flying = m.exited ? (tau - exitMs) * m.exitSpeed / 10 : 0; // m/s × ms = cm/10
+    return { xp: isIA ? strokeCm : m.xp[last] * 100, xd: m.xd[last] * 100 + flying, v: m.exited ? m.exitSpeed : 0,
+      p1: isIA ? 0 : (m.p1[last] - PATM) / 1000, p2: m.exited ? 0 : (m.p2[last] - PATM) / 1000, out: m.exited };
+  }
+  let lo = 0, hi = n - 1;
+  while (hi - lo > 1) { const mid = (lo + hi) >> 1; if (tm[mid] <= tau) lo = mid; else hi = mid; }
+  const f = (tau - tm[lo]) / (tm[hi] - tm[lo] || 1);
+  const L = (a) => a[lo] + f * (a[hi] - a[lo]);
+  return { xp: isIA ? strokeCm : L(m.xp) * 100, xd: L(m.xd) * 100, v: L(m.vd),
+    p1: isIA ? 0 : (L(m.p1) - PATM) / 1000, p2: (L(m.p2) - PATM) / 1000, out: false };
+}
+
+// ---------- colour scale for gauge pressure (kPa) ----------
+const STOPS = [[0, "#e3e9f0"], [0.502, "#f6c453"], [0.678, "#ef7d2d"], [1, "#9e0f2b"]].map(([s, c]) => [s, new THREE.Color(c)]);
+const VAC = new THREE.Color("#2b59c3");
+function pColor(kPa, out) {
+  if (kPa < 0) return out.copy(STOPS[0][1]).lerp(VAC, Math.min(1, -kPa / 20));
+  const s = Math.min(1, Math.log10(1 + kPa) / Math.log10(2501));
+  for (let i = 1; i < STOPS.length; i++) if (s <= STOPS[i][0]) {
+    const [s0, c0] = STOPS[i - 1], [s1, c1] = STOPS[i];
+    return out.copy(c0).lerp(c1, (s - s0) / (s1 - s0));
+  }
+  return out.copy(STOPS[STOPS.length - 1][1]);
+}
+
+// ---------- scene ----------
+const view = document.getElementById("view");
+const renderer = new THREE.WebGLRenderer({ antialias: true });
+renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
+renderer.setClearColor(0xf7f9fb);
+view.appendChild(renderer.domElement);
+const labels = new CSS2DRenderer();
+labels.domElement.style.cssText = "position:absolute;top:0;left:0;pointer-events:none";
+view.appendChild(labels.domElement);
+
+const scene = new THREE.Scene();
+const camera = new THREE.PerspectiveCamera(32, 1, 1, 1000);
+camera.position.set(12, 9, 70);
+const controls = new OrbitControls(camera, renderer.domElement);
+controls.target.set(14, -1, 0);
+controls.enableDamping = true;
+scene.add(new THREE.HemisphereLight(0xffffff, 0xb8c2cc, 2.2));
+const sun = new THREE.DirectionalLight(0xffffff, 1.6); sun.position.set(20, 40, 30); scene.add(sun);
+const grid = new THREE.GridHelper(140, 28, 0xd3d9e0, 0xe7ebef); grid.position.set(15, -11, 0); scene.add(grid);
+
+// a cylinder whose axis runs along +x from 0 to 1 (scale.x = length)
+function xCyl(r, mat, open = false, seg = 40) {
+  const g = new THREE.CylinderGeometry(r, r, 1, seg, 1, open);
+  g.rotateZ(-Math.PI / 2); g.translate(0.5, 0, 0);
+  return new THREE.Mesh(g, mat);
+}
+function setSpan(mesh, x0, x1) { mesh.scale.x = Math.max(x1 - x0, 1e-3); mesh.position.x = x0; mesh.visible = x1 - x0 > 1e-3; }
+const glass = new THREE.MeshStandardMaterial({ color: 0x7f97b0, transparent: true, opacity: 0.3, side: THREE.DoubleSide, depthWrite: false, roughness: 0.2 });
+const steel = new THREE.MeshStandardMaterial({ color: 0x5d6b7a, metalness: 0.6, roughness: 0.35 });
+const dark = new THREE.MeshStandardMaterial({ color: 0x2a3340, roughness: 0.6 });
+const foam = new THREE.MeshStandardMaterial({ color: 0xe0782f, roughness: 0.85 });
+const tip = new THREE.MeshStandardMaterial({ color: 0x3a3f46, roughness: 0.5 });
+const tapeMat = new THREE.MeshStandardMaterial({ color: 0x8aa0b6, roughness: 0.9 });
+
+// spring helix along x, unit length
+const helix = new THREE.CatmullRomCurve3(Array.from({ length: 401 }, (_, i) => {
+  const s = i / 400, a = s * Math.PI * 2 * 11;
+  return new THREE.Vector3(s, Math.cos(a) * 1.05, Math.sin(a) * 1.05);
+}));
+const springGeo = new THREE.TubeGeometry(helix, 800, 0.1, 6, false);
+
+const RP = GEOM.rPlunger * 100, RB = GEOM.rBarrel * 100, RT = TUBE_RADIUS * 100, TUBE = GEOM.tubeLength * 100, DART = GEOM.dartLength * 100;
+const SPRING_ROOM = 7, PLUNGER_T = 0.8;
+
+function makeLauncher(y, title, cls) {
+  const g = new THREE.Group(); g.position.y = y; scene.add(g);
+  const L = {};
+  L.housing = xCyl(RP + 0.15, glass, true); g.add(L.housing);
+  L.back = xCyl(RP + 0.15, dark); g.add(L.back);
+  L.spring = new THREE.Mesh(springGeo, steel); g.add(L.spring);
+  L.plunger = xCyl(RP - 0.05, dark); g.add(L.plunger);
+  L.air1 = xCyl(RP - 0.08, new THREE.MeshStandardMaterial({ transparent: true, opacity: 0.85, roughness: 1 })); g.add(L.air1);
+  L.tubeShell = xCyl(RT + 0.12, glass, true); setSpan(L.tubeShell, -TUBE, 0); g.add(L.tubeShell);
+  L.air2t = xCyl(RT - 0.02, new THREE.MeshStandardMaterial({ transparent: true, opacity: 0.85, roughness: 1 })); setSpan(L.air2t, -TUBE, 0); g.add(L.air2t);
+  L.barrel = xCyl(RB + 0.14, glass, true); g.add(L.barrel);
+  L.air2b = xCyl(RB - 0.04, L.air2t.material); g.add(L.air2b);
+  L.dart = new THREE.Group();
+  const body = xCyl(RB - 0.03, foam); body.scale.x = DART - 0.7; L.dart.add(body);
+  const cap = xCyl(RB - 0.05, tip); cap.scale.x = 0.7; cap.position.x = DART - 0.7; L.dart.add(cap);
+  g.add(L.dart);
+  L.tape = new THREE.Group(); g.add(L.tape);
+  L.chrono = new THREE.Group(); g.add(L.chrono);
+  const frameMat = new THREE.MeshStandardMaterial({ color: 0x8a96a3, roughness: 0.6 });
+  for (const [yy, zz] of [[2.4, 0], [-2.4, 0], [0, 2.4], [0, -2.4]]) {
+    const b = new THREE.Mesh(new THREE.BoxGeometry(3, yy ? 0.4 : 5.2, zz ? 0.4 : 5.2), frameMat);
+    b.position.set(1.5, yy, zz); L.chrono.add(b);
+  }
+  const lab = document.createElement("div"); lab.className = "tag " + cls; lab.textContent = title;
+  const o = new CSS2DObject(lab); o.position.set(-9, 3.4, 0); g.add(o);
+  const cl = document.createElement("div"); cl.className = "tag small"; cl.textContent = "chronograph";
+  const co = new CSS2DObject(cl); co.position.set(1.5, 3.4, 0); L.chrono.add(co);
+  return L;
+}
+const LIA = makeLauncher(6.5, "Physics IA formula", "ia");
+const LSIM = makeLauncher(-6.5, "Simulation", "sim");
+
+function buildBarrels() {
+  const stroke = S.stroke;
+  for (const L of [LIA, LSIM]) {
+    const front = -TUBE, back = front - stroke - PLUNGER_T - SPRING_ROOM;
+    setSpan(L.housing, back, front);
+    setSpan(L.back, back - 0.6, back);
+    L.backX = back;
+    setSpan(L.barrel, 0, S.L);
+    L.chrono.position.x = S.L + 0.6;
+    L.tape.clear();
+    for (const j of JOINTS[S.L]) { const t = xCyl(RB + 0.3, tapeMat); setSpan(t, j - 0.8, j + 0.8); L.tape.add(t); }
+  }
+}
+
+const tmpC = new THREE.Color();
+function pose(L, st, isIA) {
+  const x = st.xd + (isIA ? 0 : S.start);
+  const front = -TUBE, start = front - S.stroke; // plunger face at rest
+  const face = start + st.xp;
+  setSpan(L.plunger, face - PLUNGER_T, face);
+  setSpan(L.spring, L.backX, face - PLUNGER_T);
+  setSpan(L.air1, face, front);
+  pColor(st.p1, L.air1.material.color);
+  if (isIA && st.xp >= S.stroke - 1e-6) L.air1.visible = false;
+  const behind = Math.min(x, S.L);
+  setSpan(L.air2b, 0, behind);
+  pColor(st.out ? 0 : st.p2, L.air2t.material.color);
+  L.dart.position.x = x;
+}
+
+function fmtP(kPa) { return (kPa >= 0 ? "+" : "−") + Math.abs(kPa).toFixed(kPa > 999 ? 0 : 1) + " kPa"; }
+function readout(prefix, st) {
+  document.getElementById(prefix + "-xp").textContent = (st.xp / S.stroke * 100).toFixed(0) + "% of stroke";
+  document.getElementById(prefix + "-p").textContent = st.out ? "out of barrel" : fmtP(st.p2);
+  document.getElementById(prefix + "-v").textContent = st.v.toFixed(1) + " m/s";
+}
+function fillStatic() {
+  const i = DATA.cm.indexOf(S.L);
+  const ex = (m) => m.exited ? m.exitSpeed.toFixed(1) : "stalls";
+  document.getElementById("ia-exit").textContent = ex(ia);
+  document.getElementById("sim-exit").textContent = ex(sim);
+  document.getElementById("ia-t").textContent = (ia.exitTime * 1000).toFixed(2) + " ms";
+  document.getElementById("sim-t").textContent = sim.exited ? (sim.exitTime * 1000).toFixed(2) + " ms" : "never";
+  document.getElementById("data-v").textContent = DATA.speed[i];
+  document.getElementById("data-L").textContent = S.L + " cm";
+  const j = JOINTS[S.L];
+  document.getElementById("data-j").textContent = j.length ? j.map(x => "at " + x + " cm").join(", ") : "none";
+  const e = (m) => m.exited ? ((m.exitSpeed - DATA.speed[i] >= 0 ? "+" : "−") + Math.abs(m.exitSpeed - DATA.speed[i]).toFixed(1) + " m/s") : "–";
+  document.getElementById("data-eia").textContent = e(ia);
+  document.getElementById("data-esim").textContent = e(sim);
+}
+
+// ---------- charts ----------
+const NS = "http://www.w3.org/2000/svg";
+function el(tag, attrs, parent, text) {
+  const e = document.createElementNS(NS, tag);
+  for (const k in attrs) e.setAttribute(k, attrs[k]);
+  if (text != null) e.textContent = text;
+  parent && parent.appendChild(e); return e;
+}
+function chart(id, o) {
+  const svg = document.getElementById(id); svg.innerHTML = "";
+  const [W, H] = svg.getAttribute("viewBox").split(" ").slice(2).map(Number);
+  const m = { l: 54, r: 14, t: 10, b: 42 };
+  const X = v => m.l + (v - o.x[0]) / (o.x[1] - o.x[0]) * (W - m.l - m.r);
+  const Y = v => H - m.b - (v - o.y[0]) / (o.y[1] - o.y[0]) * (H - m.t - m.b);
+  for (const t of o.yt) { el("line", { x1: m.l, x2: W - m.r, y1: Y(t), y2: Y(t), class: "gl" }, svg); el("text", { x: m.l - 8, y: Y(t) + 4, "text-anchor": "end", class: "tk" }, svg, t); }
+  for (const t of o.xt) el("text", { x: X(t), y: H - m.b + 18, "text-anchor": "middle", class: "tk" }, svg, t);
+  el("line", { x1: m.l, x2: W - m.r, y1: Y(o.y[0]), y2: Y(o.y[0]), class: "ax" }, svg);
+  el("text", { x: (m.l + W - m.r) / 2, y: H - 5, "text-anchor": "middle", class: "lbl" }, svg, o.xl);
+  const cy = (m.t + H - m.b) / 2;
+  el("text", { x: 14, y: cy, "text-anchor": "middle", class: "lbl", transform: `rotate(-90 14 ${cy})` }, svg, o.yl);
+  const cid = "clip-" + id, cp = el("clipPath", { id: cid }, el("defs", {}, svg));
+  el("rect", { x: m.l, y: m.t, width: W - m.l - m.r, height: H - m.t - m.b }, cp);
+  const g = el("g", { "clip-path": `url(#${cid})` }, svg);
+  return { svg, g, X, Y, m, W, H,
+    line(xs, ys, c, dash, w) { const d = xs.map((x, i) => (i ? "L" : "M") + X(x).toFixed(1) + " " + Y(ys[i]).toFixed(1)).join(""); return el("path", { d, fill: "none", stroke: c, "stroke-width": w || 2.5, "stroke-dasharray": dash || "", "stroke-linejoin": "round" }, g); },
+    dot(x, y, c, r) { return el("circle", { cx: X(x), cy: Y(y), r: r || 5, fill: c, stroke: "#fff", "stroke-width": 1.5 }, svg); },
+    cursor() { return el("line", { x1: X(0), x2: X(0), y1: m.t, y2: H - m.b, stroke: "var(--dart)", "stroke-width": 1.5 }, svg); },
+  };
+}
+const ticks = (max, step) => Array.from({ length: Math.floor(max / step) + 1 }, (_, i) => +(i * step).toFixed(6));
+let cursors = [];
+function drawCharts() {
+  const stroke = S.stroke / 100;
+  // exit speed vs length
+  const xs = Array.from({ length: 100 }, (_, i) => 0.5 + i * 0.5);
+  const iav = xs.map(x => iaSpeed(x / 100, stroke));
+  const simv = speedAlong(xs.map(x => x / 100), { stroke, dartStart: S.start / 100 });
+  const ymax = Math.max(100, Math.ceil(Math.max(...iav) / 20) * 20);
+  const c = chart("cLen", { x: [0, 50], y: [0, ymax], xt: ticks(50, 10), yt: ticks(ymax, 20), xl: "Barrel length (cm)", yl: "Exit speed (m/s)" });
+  el("line", { x1: c.X(S.L), x2: c.X(S.L), y1: c.m.t, y2: c.H - c.m.b, stroke: "var(--dart)", "stroke-width": 1, "stroke-dasharray": "3 4" }, c.svg);
+  c.line(xs, iav, "var(--ia)", "7 5");
+  c.line(xs, simv.map(v => isNaN(v) ? 0 : v), "var(--sim)", "", 3);
+  DATA.cm.forEach((x, i) => {
+    el("line", { x1: c.X(x), x2: c.X(x), y1: c.Y(DATA.speed[i] - 4), y2: c.Y(DATA.speed[i] + 4), stroke: "var(--dart)", "stroke-width": 1.5 }, c.svg);
+    c.dot(x, DATA.speed[i], "var(--dart)", x === S.L ? 7 : 5);
+  });
+  // speed vs time, pressure vs time
+  const tmax = Math.ceil(Math.max(sim.exitTime, ia.exitTime) * 1000 + 0.5);
+  const tt = ticks(tmax, tmax > 10 ? 4 : 2);
+  const vmax = Math.max(100, Math.ceil(ia.exitSpeed / 20) * 20);
+  const cv = chart("cV", { x: [0, tmax], y: [0, vmax], xt: tt, yt: ticks(vmax, 20), xl: "Time after trigger (ms)", yl: "Dart speed (m/s)" });
+  cv.line(ia.tm, ia.vd, "var(--ia)", "7 5");
+  cv.line(sim.tm, sim.vd, "var(--sim)", "", 3);
+  const pIA = ia.p2.map(p => (p - PATM) / 1000), pS = sim.p2.map(p => (p - PATM) / 1000);
+  const pmax = Math.ceil(Math.max(...pIA) / 500) * 500;
+  const cp = chart("cP", { x: [0, tmax], y: [-100, pmax], xt: tt, yt: [0, ...ticks(pmax, 500).slice(1)], xl: "Time after trigger (ms)", yl: "Gauge pressure (kPa)" });
+  cp.line(ia.tm, pIA, "var(--ia)", "7 5");
+  cp.line(sim.tm, pS, "var(--sim)", "", 3);
+  const pk = Math.max(...pS), ipk = pS.indexOf(pk);
+  el("text", { x: cp.X(sim.tm[ipk]) + 6, y: cp.Y(pk) - 10, class: "note" }, cp.svg, `simulation peak ${pk.toFixed(0)} kPa`);
+  el("text", { x: cp.X(0) + 8, y: cp.Y(pIA[0]) + 16, class: "note" }, cp.svg, `IA start ${pIA[0].toFixed(0)} kPa`);
+  cursors = [cv, cp].map(ch => ({ ch, line: ch.cursor() }));
+}
+function moveCursors(tau) {
+  for (const { ch, line } of cursors) { const x = ch.X(Math.max(0, tau)); line.setAttribute("x1", x); line.setAttribute("x2", x); }
+}
+
+// ---------- controls ----------
+const playBtn = document.getElementById("play"), scrub = document.getElementById("scrub");
+const barrels = document.getElementById("barrels");
+for (const cm of DATA.cm) {
+  const b = document.createElement("button"); b.textContent = cm; b.setAttribute("aria-pressed", cm === S.L);
+  b.onclick = () => { S.L = cm; [...barrels.children].forEach(x => x.setAttribute("aria-pressed", +x.textContent === cm)); recompute(); restart(); };
+  barrels.appendChild(b);
+}
+function setPlaying(p) { S.playing = p; playBtn.textContent = p ? "Pause" : "Play"; }
+function restart() { S.tau = PRE; setPlaying(true); }
+playBtn.onclick = () => { if (!S.playing && S.tau >= tEnd) S.tau = PRE; setPlaying(!S.playing); };
+document.getElementById("restart").onclick = restart;
+scrub.oninput = () => { setPlaying(false); S.tau = PRE + (tEnd - PRE) * scrub.value / 1000; };
+document.getElementById("stroke").oninput = (e) => { S.stroke = +e.target.value; document.getElementById("strokeVal").textContent = S.stroke.toFixed(1); recompute(); };
+document.getElementById("slow").onchange = (e) => { S.slow = +e.target.value; };
+document.getElementById("start").oninput = (e) => { S.start = +e.target.value; document.getElementById("startVal").textContent = S.start.toFixed(1); recompute(); };
+if (matchMedia("(prefers-reduced-motion: reduce)").matches) { S.slow = 1500; document.getElementById("slow").value = "1500"; }
+
+// ---------- loop ----------
+function resize() {
+  const w = view.clientWidth, h = view.clientHeight;
+  renderer.setSize(w, h); labels.setSize(w, h);
+  camera.aspect = w / h;
+  camera.position.set(12, 8, w / h < 1.2 ? 150 : 66); // pull back on phones so the whole barrel fits
+  camera.updateProjectionMatrix();
+}
+new ResizeObserver(resize).observe(view);
+const clock = document.getElementById("clock");
+let last = performance.now(), hold = 0;
+function frame(now) {
+  const dt = Math.min(now - last, 100); last = now;
+  if (S.playing) {
+    if (S.tau >= tEnd) { hold += dt; if (hold > 1200) { hold = 0; S.tau = PRE; } }
+    else S.tau = Math.min(tEnd, S.tau + dt / S.slow);
+  }
+  const a = at(ia, S.tau, true), b = at(sim, S.tau, false);
+  pose(LIA, a, true); pose(LSIM, b, false);
+  readout("ia", a); readout("sim", b);
+  clock.textContent = S.tau < 0 ? "primed · trigger in " + (-S.tau).toFixed(2) + " ms" : "t = " + S.tau.toFixed(2) + " ms after trigger";
+  if (document.activeElement !== scrub) scrub.value = Math.round((S.tau - PRE) / (tEnd - PRE) * 1000);
+  moveCursors(S.tau);
+  controls.update();
+  renderer.render(scene, camera); labels.render(scene, camera);
+  requestAnimationFrame(frame);
+}
+recompute(); resize(); requestAnimationFrame(frame);
+</script>
+</body>
+</html>

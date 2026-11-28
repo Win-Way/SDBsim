@@ -62,3 +62,11 @@ Peak position
 ```bash
 .venv/bin/python peak_position.py
 ```
+
+Inside the Shot (3D page)
+-------------------------
+`docs/launcher/` is a three.js page that fires the IA formula and the simulation side by side, with the air coloured by pressure, Max's six barrel lengths, and sliders for plunger stroke and dart start. Live at https://win-way.github.io/SDBsim/launcher/. `docs/launcher/model.js` is a JavaScript port of `ia_model.simulate`; check it against the Python with:
+
+```bash
+node docs/launcher/model.test.mjs
+```

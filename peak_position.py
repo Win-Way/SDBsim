@@ -15,7 +15,8 @@ Steps
   4. Sweep the stroke. Show what does move the peak.
   5. Test the taped-joint idea with a leak at each joint.
   6. Look at the residual pattern and what it says about the chronograph.
-  7. What to measure next.
+  7. Let the dart start part way into the barrel.
+  8. What to measure next.
 """
 
 from __future__ import annotations
@@ -210,19 +211,47 @@ def main() -> None:
     print()
 
     print("=" * 78)
-    print("STEP 7. What to measure next, in order")
+    print("STEP 7. Where the dart starts")
+    print("=" * 78)
+    print("If the barrel slides over the blaster's mount, the loaded dart already sits")
+    print("part way into it, and only travels L - d before it leaves. Spring refit for")
+    print("each d, stroke at the measured 5 cm:")
+    print(f"{'d cm':>5} {'k fit':>6} {'peak cm':>8} {'rmse':>6}")
+    fits = []
+    for d_cm in (0, 1, 2, 3, 4, 5):
+        bd = fit_spring(replace(b, dart_start=d_cm / 100.0))
+        err = rmse(six_speeds(bd))
+        fits.append((err, d_cm, bd))
+        print(f"{d_cm:5d} {bd.spring_k:6.0f} {peak_of(bd)[0]:8.1f} {err:6.1f}")
+    err, d_cm, bd = min(fits, key=lambda f: f[0])
+    print()
+    print(f"{'barrel cm':28s}" + "".join(f"{L:7.1f}" for L in IA_BARREL_CM))
+    print(row("measured", IA_SPEED))
+    print(row(f"dart starts {d_cm} cm in", six_speeds(bd)))
+    print()
+    print("A few cm of head start fixes the short barrels (7.5 cm drops to ~37) and")
+    print("moves the peak a little toward 30 cm. More than that starves the 7.5 cm")
+    print("barrel. It still cannot make the 46 -> 65 jump. d is a ruler measurement,")
+    print("so it belongs in step 8, not in a fit.")
+    print()
+
+    print("=" * 78)
+    print("STEP 8. What to measure next, in order")
     print("=" * 78)
     print("1. Stroke. Prime the blaster and measure how far the plunger rod travels.")
     print("   Also measure the plunger tube inside diameter, or fill it with water")
     print("   and read the volume. Put the numbers into Blaster(stroke=..., r_plunger=...)")
     print("   and rerun this script. If swept volume is ~45-50 cm^3 the peak moves to ~28-30 cm.")
-    print("2. Chronograph distance. Set the chronograph 20-30 cm from the muzzle.")
+    print("2. Dart start. Load a dart and measure how far its back sits inside the")
+    print("   barrel, or how far the barrel overlaps the mount. Put it in")
+    print("   Blaster(dart_start=...). Step 7 says 2-4 cm would fit the short barrels.")
+    print("3. Chronograph distance. Set the chronograph 20-30 cm from the muzzle.")
     print("   Shoot 22.5 cm and 30 cm alternately, five shots each. If 22.5 cm comes up")
     print("   to ~55 m/s, the short-barrel readings were low and the peak was never at 30.")
-    print("3. Only then the joints: shoot a 30 cm barrel made of 15 + 15 and compare with")
+    print("4. Only then the joints: shoot a 30 cm barrel made of 15 + 15 and compare with")
     print("   22.5 + 7.5. If they differ, the joint matters. If not, it does not.")
     print()
-    print("Do 1 before any refit. A fit to a wrong stroke hides the real problem.")
+    print("Do 1 and 2 before any refit. A fit to a wrong stroke hides the real problem.")
 
 
 if __name__ == "__main__":
