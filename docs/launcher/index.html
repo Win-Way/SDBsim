@@ -85,6 +85,16 @@ select { font: 0.85rem var(--body); padding: 6px; border-radius: 4px; border: 1p
 .watch > div { background: var(--sheet); padding: 16px 18px; display: grid; grid-template-columns: 9rem minmax(0, 1fr); gap: 16px; }
 .watch b.when { font: 500 0.8rem var(--mono); color: var(--dart); padding-top: 3px; }
 @media (max-width: 560px) { .watch > div { grid-template-columns: 1fr; gap: 4px; } }
+.essay { display: grid; gap: 18px; }
+.key-point { background: var(--accent-bg); border-left: 4px solid var(--dart); border-radius: 0 6px 6px 0; padding: 22px 24px; display: grid; gap: 12px; max-width: 80ch; }
+.key-point .kp-lead { font: 600 1.2rem/1.45 var(--body); }
+.key-point .eq { font: 500 1rem var(--mono); background: var(--sheet); padding: 10px 14px; border-radius: 4px; overflow-x: auto; }
+.key-point .kp-note { font-size: 0.88rem; color: var(--muted); }
+.dirs { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 300px), 1fr)); gap: 16px; }
+.dir { background: var(--sheet); border: 1px solid var(--rule); border-top: 3px solid var(--c); border-radius: 6px; padding: 18px; display: grid; gap: 10px; align-content: start; font-size: 0.93rem; }
+.dir.phy { --c: #6b4fa3; } .dir.me { --c: var(--sim); } .dir.mat { --c: #0f7a6c; }
+.dir h3 { margin: 0; font: 700 1.15rem/1.2 var(--display); font-stretch: 88%; color: var(--c); }
+.dir .eyebrow { color: var(--c); }
 footer { font-size: 0.85rem; color: var(--muted); border-top: 1px solid var(--rule); padding-top: 16px; display: grid; gap: 8px; max-width: 80ch; }
 code { font: 0.88em var(--mono); }
 @media (prefers-reduced-motion: reduce) { * { scroll-behavior: auto; } }
@@ -200,6 +210,52 @@ code { font: 0.88em var(--mono); }
     <p class="cap">Instant compression squeezes 35 cm³ of air into the 1.4 cm³ tube: about 25 atmospheres. The real plunger never gets close, because the dart starts moving and making room while the plunger is still on its way.</p>
   </div>
 </div>
+
+<section class="essay" id="essay">
+  <div class="col">
+    <span class="eyebrow">How the simulation helps the essay</span>
+    <h2>From "the assumption was wrong" to where the energy goes</h2>
+  </div>
+  <div class="key-point">
+    <p class="kp-lead">The IA formula only fits your data after you throw away <b>69% of its energy</b>. Scaling its speeds by 0.56 gives the best fit, and 0.56² ≈ 0.31 of the energy is kept, with nothing in the IA to justify it.</p>
+    <p>The simulation finds the reason in the process instead of the result. Compressing 35 cm³ of plunger air into the 1.4 cm³ tube all at once, the IA's starting state, takes work:</p>
+    <p class="eq">W = p₁V₁ ln(V₁/V₀) − p<sub>atm</sub>(V₁ − V₀) = 11.6 J − 3.4 J = <b>8.2 J</b></p>
+    <p>The spring in the simulation stores <b>2.4 J</b> over a full stroke. 2.4 / 8.2 = <b>0.29</b>, almost exactly the fraction the formula has to discard. The instant-compression assumption doesn't just get the timing wrong. It quietly assumes a spring three times stronger than the blaster has.</p>
+    <p class="kp-note">Caveat: the 800 N/m spring is an estimate fitted to your chronograph, so this agreement is partly built in. Measuring the spring makes it a real test: hang known weights from it, or pull the plunger back against a luggage scale and record force against distance. The area under that line is the stored energy.</p>
+  </div>
+  <div class="fig">
+    <h3>Where the spring's energy goes in the simulation (5 cm stroke, 800 N/m)</h3>
+    <div class="legend" id="budget-legend"></div>
+    <svg id="cE" viewBox="0 0 900 230" role="img" aria-label="Stacked bars of the energy budget for 7.5, 30 and 45 cm barrels, plus the 8.2 joules the IA formula needs"></svg>
+    <p class="cap">Short barrel: half the energy is still in the compressed air when the dart leaves, and it escapes out the muzzle. 30 cm: two-thirds reaches the dart. Long barrel: friction and the vacuum behind the dart take it back, and the plunger slams into its end stop. Each bar adds up to the spring energy to within 0.01 J, which is a check on the code.</p>
+  </div>
+  <div class="dirs">
+    <div class="dir phy">
+      <span class="eyebrow">Physics</span>
+      <h3>Energy accounting in a springer launcher</h3>
+      <p><b>Question:</b> What fraction of the spring's stored energy reaches the dart, and how does that change with barrel length?</p>
+      <p><b>Simulation gives:</b> the energy budget above, a step-by-step work–energy check, and a clear test of instant compression (8.2 J needed against 2.4 J available).</p>
+      <p><b>Add to the experiment:</b> measure the spring's force against compression; convert each chronograph mean to kinetic energy, ½mv²; plot efficiency against barrel length.</p>
+      <p><b>Stronger evaluation:</b> isothermal against adiabatic air as a stated sensitivity, not a guess.</p>
+    </div>
+    <div class="dir me">
+      <span class="eyebrow">Mechanical engineering</span>
+      <h3>Designing for the air budget</h3>
+      <p><b>Question:</b> How should the barrel be matched to the plunger?</p>
+      <p><b>Simulation gives:</b> a design rule you can check by hand. Speed peaks around where the barrel's volume matches the plunger's swept volume (35 cm³ swept; a 30 cm barrel holds 39 cm³). It also shows the timing: the plunger stalls at about 80% of its stroke, and pressure peaks with the dart only 3 cm along.</p>
+      <p><b>Add to the experiment:</b> change the stroke with spacers behind the plunger, or film the plunger rod in slow motion on a phone to check how far it travels and when.</p>
+      <p><b>Engineering method:</b> calibrate, look at the residuals, then decide what to measure next.</p>
+    </div>
+    <div class="dir mat">
+      <span class="eyebrow">Materials engineering</span>
+      <h3>The dart as an engineered material</h3>
+      <p><b>Question:</b> How does foam crush and permanent set change friction, the seal, and exit speed?</p>
+      <p><b>Simulation gives:</b> at 30 cm, sliding friction takes 0.42 J, about a fifth of the spring's energy, so it is the biggest loss a material choice can change. The foam model also predicts that a dart crushed by 25 N loses its seal, and its speed falls along the whole barrel from about 30 to 9 m/s.</p>
+      <p><b>Add to the experiment:</b> crush darts with known weights, measure how much shorter they stay and their drag with your spring-scale method, then chronograph them.</p>
+      <p><b>The IA already noticed this:</b> it named dart deformation as the biggest source of uncertainty. Here it becomes the variable being studied.</p>
+    </div>
+  </div>
+</section>
 
 <section class="col" style="max-width:none">
   <span class="eyebrow">What to watch, in shot order</span>
@@ -469,6 +525,32 @@ function drawCharts() {
 }
 function moveCursors(tau) {
   for (const { ch, line } of cursors) { const x = ch.X(Math.max(0, tau)); line.setAttribute("x1", x); line.setAttribute("x2", x); }
+}
+
+// ---------- energy budget (from ia_model.simulate, 5 cm stroke, 800 N/m; static) ----------
+{
+  const parts = [
+    ["Dart kinetic energy", "#d9692b"], ["Dart friction", "#e9a77c"],
+    ["Left in the air / vacuum pull-back", "#7fa0c4"], ["Plunger: friction, motion, end-stop impact", "#5a6572"],
+  ];
+  const rows = [
+    ["7.5 cm barrel", [1.140, 0.105, 0.833, 0.030]],
+    ["30 cm barrel", [1.526, 0.420, 0.098, 0.214]],
+    ["45 cm barrel", [0.810, 0.630, 0.556, 0.402]],
+  ];
+  document.getElementById("budget-legend").innerHTML = parts.map(([n, c]) => `<span><i class="key dot" style="color:${c}"></i>${n}</span>`).join("");
+  const svg = document.getElementById("cE"), l = 120, r = 20, W = 900, maxJ = 8.5, sx = j => l + j / maxJ * (W - l - r);
+  for (const j of [0, 2, 4, 6, 8]) { el("line", { x1: sx(j), x2: sx(j), y1: 6, y2: 196, class: "gl" }, svg); el("text", { x: sx(j), y: 214, "text-anchor": "middle", class: "tk" }, svg, j + " J"); }
+  rows.forEach(([name, vals], i) => {
+    const y = 12 + i * 44; let x = 0;
+    el("text", { x: l - 10, y: y + 19, "text-anchor": "end", class: "lbl" }, svg, name);
+    vals.forEach((v, k) => { el("rect", { x: sx(x), y, width: sx(x + v) - sx(x), height: 28, fill: parts[k][1] }, svg); x += v; });
+    el("text", { x: sx(x) + 8, y: y + 19, class: "note" }, svg, `${x.toFixed(2)} J from the spring · ${Math.round(vals[0] / x * 100)}% reaches the dart`);
+  });
+  const y = 12 + 3 * 44;
+  el("text", { x: l - 10, y: y + 19, "text-anchor": "end", class: "lbl" }, svg, "IA start needs");
+  el("rect", { x: sx(0), y, width: sx(8.18) - sx(0), height: 28, fill: "none", stroke: "#7a8594", "stroke-width": 2, "stroke-dasharray": "6 4" }, svg);
+  el("text", { x: sx(8.18) - 8, y: y + 19, "text-anchor": "end", class: "note" }, svg, "8.2 J to squeeze the air to 25 atm instantly");
 }
 
 // ---------- controls ----------
