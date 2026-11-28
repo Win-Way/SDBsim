@@ -17,6 +17,7 @@ from __future__ import annotations
 import math
 from dataclasses import dataclass, replace
 
+from constitutive import polymer, shell_buckling
 from ia_model import MATERIALS, Blaster, simulate
 
 R_BORE = 0.0064
@@ -187,12 +188,18 @@ def concepts() -> list[Design]:
 def main():
     rows = concepts()
     for d in rows:
+        if d.wall < 0.5 * R:
+            buck = shell_buckling(polymer().modulus, d.wall, R, polymer().poisson)[1] / 1e6
+            buck_text = f"{buck:4.1f} MPa"
+        else:
+            buck_text = "n/a"
         print(
             f"{d.name:24} m={d.mass*1000:5.2f} g  L={d.length*1000:5.1f} mm  "
             f"soft={d.soft*1000:4.0f} firm={d.firm*1000:4.0f} tail={d.tail*1000:4.0f}  "
             f"v={d.exit_speed:4.0f}  KE={d.kinetic:4.2f} J  crush={d.crush_energy:4.2f} J  "
             f"margin={d.margin_cal:4.2f} cal  Fsoft={d.soft_force:4.0f} N  "
-            f"stable={d.stable} bottoms={d.bottoms_out}  shell={launch_stress(d)/1e6:4.2f} MPa"
+            f"stable={d.stable} bottoms={d.bottoms_out}  "
+            f"shell={launch_stress(d)/1e6:4.2f} MPa  buckling={buck_text}"
         )
 
 

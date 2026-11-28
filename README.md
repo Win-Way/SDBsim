@@ -33,6 +33,16 @@ python3 -m venv .venv
 
 The talk is written to `outputs/conference_talk.mp4`. `design_talk.py` adds the projectile-structure slides (a crushable nose, a thin tail, and the comparison against a solid cylinder and a uniform shell) and rebuilds that file. `ia_visualize.py` is the earlier exploratory animation of the same model.
 
+## Constitutive study
+
+`constitutive.py` gives each dart an axial compression curve and a skirt contact. Foam is an open-cell solid scaled by relative density. Its fresh drag is the measured 1.4 N. A prior hit leaves a permanent set and, past the skirt limit, a leak. `paper_study.py` compares that prediction with the six chronograph means without fitting the curve to them, and it reports shell buckling and the energy stored in the crush curve.
+
+```bash
+.venv/bin/python paper_study.py
+```
+
+The figure is `outputs/paper_constitutive.png`. The write-up of the solver, the questions, the numbers, and the next measurement is `docs/simulation.md`. The same study as a note, with hypothesis, models, results, and the next measurement, is `docs/launcher_study.pdf` and `docs/launcher_study.docx`.
+
 ## Deformation page
 
 `dart_ui.py` serves a page with one pair of sliders per material. Every material that is switched on is drawn together on the right: an animation of the shot, and speed against distance.

@@ -75,7 +75,9 @@
   .graph { flex: 1; min-width: 0; display: flex; flex-direction: column; background: var(--bg); }
   .stage, .plot { position: relative; min-height: 0; }
   .stage { flex: 1; }
-  .plot { flex: 1.15; border-top: 1px solid var(--line); background: #fff; }
+  .plots { flex: 1.15; display: flex; min-height: 0; }
+  .plot { flex: 1; position: relative; min-width: 0; border-top: 1px solid var(--line); background: #fff; }
+  .plot + .plot { border-left: 1px solid var(--line); }
   canvas { position: absolute; inset: 0; width: 100%; height: 100%; }
   .transport {
     display: flex;
@@ -104,10 +106,10 @@
 </head>
 <body>
 <aside>
-  <div class="brand">MATERIALS</div>
+  <div class="brand">CONSTITUTIVE MODEL</div>
   <div id="list"></div>
   <label class="fresh"><input id="fresh" type="checkbox"> Show the fresh dart of each material</label>
-  <p class="side-foot">Each slider belongs to one material. The right side draws every material that is switched on. A 40 N hit sets the squash range. Mass is 1 g, the spring is 800 N/m, and the barrel is 30 cm. Thickness in the animation is magnified.</p>
+  <p class="side-foot">The slider is a slow hit, in newtons, before the shot. Foam follows an open-cell compression curve. Its 1.4 N drag is the measured skirt force. Elastomer and polymer masses follow their densities, and their drags are assumptions. The launcher is the calibrated 800 N/m spring and a 30 cm barrel. Thickness in the animation is magnified.</p>
 </aside>
 <section class="graph">
   <div class="stage"><canvas id="stage"></canvas></div>
@@ -116,13 +118,16 @@
     <input id="time" type="range" min="0" max="1000" value="0">
     <span id="clock">0 ms</span>
   </div>
-  <div class="plot"><canvas id="chart"></canvas></div>
+  <div class="plots">
+    <div class="plot"><canvas id="stress"></canvas></div>
+    <div class="plot"><canvas id="chart"></canvas></div>
+  </div>
 </section>
 <script>
 const specs = [
-  { id: "rigid", name: "Rigid polymer", color: "#1e3a5f", factor: 1, rate: 0.25 },
-  { id: "rubber", name: "Elastomer", color: "#0f766e", factor: 1, rate: 0.25 },
-  { id: "foam", name: "PU foam", color: "#c2410c", factor: 1, rate: 0.25 },
+  { id: "rigid", name: "Rigid polymer", color: "#1e3a5f", hit: 0 },
+  { id: "rubber", name: "Elastomer", color: "#0f766e", hit: 0 },
+  { id: "foam", name: "PU foam", color: "#c2410c", hit: 0 },
 ];
 const shown = Object.fromEntries(specs.map((spec) => [spec.id, true]));
 let data = null;
@@ -146,11 +151,8 @@ function buildList() {
       <button class="eye" type="button" aria-pressed="true" aria-label="Show ${spec.name}"></button>
       <div>
         <div class="name">${spec.name}</div>
-        <label class="slider">Deformation factor
-          <input data-key="factor" type="range" min="0.5" max="3" step="0.1" value="${spec.factor}">
-        </label>
-        <label class="slider">Current deform
-          <input data-key="rate" type="range" min="0" max="1" step="0.01" value="${spec.rate}">
+        <label class="slider">Prior hit
+          <input data-key="hit" type="range" min="0" max="40" step="1" value="${spec.hit}">
         </label>
         <div class="meta"></div>
       </div>`;
@@ -169,9 +171,8 @@ function query() {
   const parts = [];
   specs.forEach((spec) => {
     const row = list.querySelector(`[data-id="${spec.id}"]`);
-    const factor = row.querySelector('[data-key="factor"]').value;
-    const rate = row.querySelector('[data-key="rate"]').value;
-    parts.push(`${spec.id}_factor=${factor}&${spec.id}_rate=${rate}`);
+    const hit = row.querySelector('[data-key="hit"]').value;
+    parts.push(`${spec.id}_hit=${hit}`);
   });
   return parts.join("&");
 }
@@ -349,25 +350,96 @@ function drawChart() {
     ctx.fill();
   });
   let legendX = left + 8;
+  const legendY = top + 14;
   ctx.font = "12px sans-serif";
   rows.forEach((row) => {
     const spec = specs.find((item) => item.id === row.id);
     ctx.fillStyle = spec.color;
-    ctx.fillRect(legendX, 8, 14, 3);
+    ctx.fillRect(legendX, legendY - 4, 14, 3);
     ctx.fillStyle = "#57534e";
-    ctx.fillText(row.name, legendX + 18, 13);
+    ctx.fillText(row.name, legendX + 18, legendY);
     legendX += ctx.measureText(row.name).width + 36;
   });
   if (freshBox.checked) {
     ctx.fillStyle = "#57534e";
-    ctx.fillText("dashed = fresh", legendX, 13);
+    ctx.fillText("dashed = fresh", legendX, legendY);
   }
+}
+
+function drawStress() {
+  const { ctx, w, h } = fit(document.getElementById("stress"));
+  ctx.clearRect(0, 0, w, h);
+  ctx.fillStyle = "#fff";
+  ctx.fillRect(0, 0, w, h);
+  const left = 52;
+  const right = 16;
+  const top = 28;
+  const bottom = 36;
+  const plotW = w - left - right;
+  const plotH = h - top - bottom;
+  const rows = visibleRows();
+  const xmax = 80;
+  const ymax = 1;
+  ctx.strokeStyle = "#e7e5e4";
+  ctx.font = "12px sans-serif";
+  ctx.fillStyle = "#57534e";
+  ctx.fillText("axial stress (MPa)", 12, 16);
+  ctx.fillText("compressive strain (%)", left, h - 8);
+  for (let stress = 0; stress <= ymax; stress += 0.5) {
+    const y = top + plotH - (stress / ymax) * plotH;
+    ctx.strokeStyle = "#e7e5e4";
+    ctx.beginPath();
+    ctx.moveTo(left, y);
+    ctx.lineTo(w - right, y);
+    ctx.stroke();
+    ctx.fillText(stress.toFixed(1), 16, y + 4);
+  }
+  const time = fraction * duration();
+  rows.forEach((row) => {
+    const spec = specs.find((item) => item.id === row.id);
+    ctx.strokeStyle = spec.color;
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    row.curve_strain.forEach((strain, i) => {
+      const px = left + (Math.min(strain, xmax / 100) / (xmax / 100)) * plotW;
+      const py = top + plotH - (Math.min(row.curve_stress[i], ymax) / ymax) * plotH;
+      if (i === 0) ctx.moveTo(px, py);
+      else ctx.lineTo(px, py);
+    });
+    ctx.stroke();
+    if (row.peak_strain > 0.001) {
+      const sPeak = row.curve_stress[Math.round(row.peak_strain * 60)] || row.plateau_mpa;
+      ctx.setLineDash([4, 3]);
+      ctx.beginPath();
+      ctx.moveTo(left + (row.peak_strain / (xmax / 100)) * plotW, top + plotH - (Math.min(sPeak, ymax) / ymax) * plotH);
+      ctx.lineTo(left + (row.permanent_strain / (xmax / 100)) * plotW, top + plotH);
+      ctx.stroke();
+      ctx.setLineDash([]);
+    }
+    const here = sample(row.shot, time);
+    const strain = Math.max(0, here.squash / row.length_mm);
+    let stress = 0;
+    const idx = Math.min(row.curve_strain.length - 1, Math.round(strain * 60));
+    stress = row.curve_stress[idx] || 0;
+    ctx.fillStyle = spec.color;
+    ctx.beginPath();
+    ctx.arc(
+      left + (Math.min(strain, xmax / 100) / (xmax / 100)) * plotW,
+      top + plotH - (Math.min(stress, ymax) / ymax) * plotH,
+      4.5, 0, Math.PI * 2
+    );
+    ctx.fill();
+  });
+  ctx.fillStyle = "#57534e";
+  ctx.font = "12px sans-serif";
+  ctx.fillText("polymer yield is 30 MPa, off this scale", left + 8, top + 14);
 }
 
 function draw() {
   document.getElementById("clock").textContent = `${Math.round(fraction * duration() * 1000)} ms`;
   timeInput.value = String(Math.round(fraction * 1000));
   drawStage();
+  drawStress();
   drawChart();
 }
 
@@ -377,7 +449,8 @@ function fillMeta() {
     const card = list.querySelector(`[data-id="${row.id}"] .meta`);
     const speed = row.shot.exited ? `${row.shot.exit_speed.toFixed(0)} m/s` : "does not exit";
     const fresh = row.fresh.exited ? `${row.fresh.exit_speed.toFixed(0)}` : "0";
-    card.textContent = `${row.max_squash_mm.toFixed(2)} mm range · now ${row.squash_mm.toFixed(2)} mm · ${speed} (fresh ${fresh})`;
+    const leak = row.leak_mm > 0.05 ? ` · leak ${row.leak_mm.toFixed(1)} mm` : "";
+    card.textContent = `${row.mass_g.toFixed(2)} g · E ${row.modulus_mpa.toFixed(2)} MPa · hit ${row.hit_n.toFixed(0)} N · set ${(row.permanent_strain * 100).toFixed(0)}% · drag ${row.friction_n.toFixed(2)} N${leak} · ${speed} (fresh ${fresh})`;
   });
 }
 

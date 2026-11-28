@@ -49,6 +49,10 @@ class Dart:
     # Permanent squash already in the foam before the shot, in metres.
     preset_compression: float = 0.0
     color: str = "#e07a3d"
+    # When set, axial stress and skirt contact come from constitutive.py.
+    # The spring, expansion, and leak diameter above are then unused.
+    solid: object | None = None
+    prior_strain: float = 0.0
 
 
 # Mass is held at the IA value so material differences are distortion and
@@ -208,6 +212,8 @@ def simulate(
     dart = b.dart
     ap, ab = b.area_plunger, b.area_barrel
     leak_area = math.pi * (dart.leak_diameter / 2.0) ** 2
+    prev_strain = dart.solid.permanent_strain(dart.prior_strain) if dart.solid is not None else 0.0
+    strain_rate = 0.0
 
     v1_0 = b.stroke * ap + b.plunger_dead
     m1 = b.patm * v1_0 / (R_AIR * b.temperature)
@@ -242,15 +248,30 @@ def simulate(
         gauge = p2 - b.patm
         pressure_force = gauge * ab
 
-        # Quasi-static squash. A stiff dart barely shortens; soft foam does.
-        compression = dart.preset_compression
-        if pressure_force > 0.0 and dart.stiffness > 0.0:
-            compression = min(
-                dart.preset_compression + pressure_force / dart.stiffness,
-                0.6 * dart.length,
+        if dart.solid is not None:
+            solid = dart.solid
+            ceiling = min(0.92, prev_strain + 0.004)
+            strain = solid.strain_for_force(
+                max(pressure_force, 0.0), dart.prior_strain, strain_rate, ceiling
             )
-        fatten = 1.0 + (2.0 * compression / dart.length if dart.length else 0.0)
-        friction = dart.friction * (1.0 + dart.expansion * max(gauge, 0.0) / b.patm) * fatten
+            compression = strain * solid.length
+            # Skirt damage follows the permanent set, including further crush this shot.
+            peak = max(dart.prior_strain, strain)
+            stress = solid.carrying(strain, dart.prior_strain, strain_rate)
+            friction, leak_area, _contact = solid.skirt(solid.permanent_strain(peak), stress)
+            if i > 0:
+                strain_rate = (strain - prev_strain) / dt
+            prev_strain = strain
+        else:
+            # Phenomenological squash used by the calibrated barrel-length study.
+            compression = dart.preset_compression
+            if pressure_force > 0.0 and dart.stiffness > 0.0:
+                compression = min(
+                    dart.preset_compression + pressure_force / dart.stiffness,
+                    0.6 * dart.length,
+                )
+            fatten = 1.0 + (2.0 * compression / dart.length if dart.length else 0.0)
+            friction = dart.friction * (1.0 + dart.expansion * max(gauge, 0.0) / b.patm) * fatten
 
         t[i] = i * dt
         xp[i] = x1
@@ -338,6 +359,24 @@ def simulate(
         exited=exited,
         exit_speed=exit_speed,
         exit_time=exit_time,
+    )
+
+
+def constitutive_dart(solid, hit_force: float = 0.0) -> Dart:
+    """Dart whose stress and skirt contact come from `solid`.
+
+    `hit_force` is a slow crush applied and released before the shot.
+    """
+    peak = 0.0
+    if hit_force > 0.0:
+        peak = solid.strain_for_force(hit_force, 0.0, 0.0, 0.92)
+    return Dart(
+        name=solid.name,
+        mass=solid.mass,
+        length=solid.length,
+        color=solid.color,
+        solid=solid,
+        prior_strain=peak,
     )
 
 

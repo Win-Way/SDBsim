@@ -1,67 +1,32 @@
-"""Page for setting a dart's deformation and firing the deformed dart.
+"""Page for the constitutive darts.
 
-A material's range is the squash a 40 N hit produces, and it cannot exceed
-60% of the dart length. The deformation factor scales that range. The current
-deform is how much of the range is already used. Mass stays 1 g. The shot is
-the calibrated launcher at 30 cm.
-
-The extra drag and leak of a crushed dart are the same assignments as the
-distorted-foam case: 4 mm of preset squash on the foam dart becomes 1.75 N,
-a 2.2 mm equivalent leak, and a slightly softer spring.
+Each material has its own prior-hit force. The curves, masses, and skirt
+contact come from constitutive.py. The launcher is the calibrated one.
 """
 
 from __future__ import annotations
 
 import json
+import math
 import sys
-from dataclasses import replace
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import parse_qs, urlparse
 
 import numpy as np
 
-from ia_model import MATERIALS, Blaster, simulate
+from constitutive import elastomer, foam, polymer
+from ia_model import Blaster, constitutive_dart, simulate
 
 ROOT = Path(__file__).resolve().parent
 PAGE = ROOT / "ui" / "index.html"
 HOST = "127.0.0.1"
 PORT = 8765
 BARREL = 0.30
-REF_FORCE = 40.0
-LENGTH_CAP = 0.6
 ORDER = ("rigid", "rubber", "foam")
-LABEL = {"rigid": "Rigid polymer", "rubber": "Elastomer", "foam": "PU foam"}
+MAKER = {"rigid": polymer, "rubber": elastomer, "foam": foam}
 
 _CACHE: dict[tuple, dict] = {}
-
-
-def max_squash(stiffness: float, length: float, factor: float) -> float:
-    k = stiffness / factor
-    return min(LENGTH_CAP * length, REF_FORCE / k)
-
-
-def apply_deform(base, factor: float, rate: float):
-    """Return the dart, its preset squash, and the hit force that squash equals."""
-    factor = min(4.0, max(0.25, factor))
-    rate = min(1.0, max(0.0, rate))
-    reach = max_squash(base.stiffness, base.length, factor)
-    squash = rate * reach
-    soften = 1.0 - 0.2 * min(1.0, squash / 0.004)
-    friction = base.friction * (1.0 + 0.25 * squash / 0.004)
-    expansion = min(0.6, base.expansion * (1.0 + 0.5 * squash / 0.004))
-    leak = min(0.0035, max(0.0, squash - 0.002) / 0.002 * 0.0022)
-    dart = replace(
-        base,
-        name=base.name,
-        stiffness=base.stiffness / factor * soften,
-        friction=friction,
-        expansion=expansion,
-        leak_diameter=leak,
-        preset_compression=squash,
-    )
-    hit = squash * (base.stiffness / factor)
-    return dart, squash, reach, hit
 
 
 def _pack(shot) -> dict:
@@ -82,12 +47,12 @@ def _pack(shot) -> dict:
 
 
 def _shot(dart) -> dict:
+    solid = dart.solid
     key = (
-        round(dart.friction, 5),
-        round(dart.expansion, 5),
-        round(dart.leak_diameter, 6),
-        round(dart.stiffness, 2),
-        round(dart.preset_compression, 6),
+        dart.name,
+        round(dart.mass, 6),
+        round(dart.prior_strain, 5),
+        None if solid is None else (solid.kind, round(solid.phi, 4), round(solid.fresh_drag, 3)),
     )
     cached = _CACHE.get(key)
     if cached is not None:
@@ -98,37 +63,43 @@ def _shot(dart) -> dict:
     return packed
 
 
-def build_compare(settings: dict[str, tuple[float, float]]) -> dict:
-    """One shot per material, each with its own factor and deform rate."""
-    bore = Blaster().r_barrel * 2.0 * 1000.0
+def _leak_mm(area: float) -> float:
+    if area <= 0.0:
+        return 0.0
+    return 2000.0 * math.sqrt(area / math.pi)
+
+
+def build_compare(hits: dict[str, float]) -> dict:
+    """One constitutive dart per material. `hits` is the slow crush before the shot, in newtons."""
     rows = []
     for key in ORDER:
-        factor, rate = settings[key]
-        base = MATERIALS[key]
-        dart, squash, reach, hit = apply_deform(base, factor, rate)
-        fatten = 1.0 + (2.0 * squash / base.length if base.length else 0.0)
+        solid = MAKER[key]()
+        hit = min(40.0, max(0.0, hits[key]))
+        dart = constitutive_dart(solid, hit_force=hit)
+        residual = solid.permanent_strain(dart.prior_strain)
+        friction, leak, _pressure = solid.skirt(residual)
+        strain = [i / 60.0 for i in range(49)]
         rows.append(
             {
                 "id": key,
-                "name": LABEL[key],
-                "factor": factor,
-                "rate": rate,
-                "length_mm": base.length * 1000.0,
-                "squash_mm": squash * 1000.0,
-                "max_squash_mm": reach * 1000.0,
-                "hit_force_n": hit,
-                "diameter_mm": bore * fatten,
-                "friction_n": dart.friction,
-                "leak_mm": dart.leak_diameter * 1000.0,
-                "fresh": _shot(replace(base, preset_compression=0.0, leak_diameter=0.0)),
+                "name": solid.name,
+                "kind": solid.kind,
+                "hit_n": hit,
+                "length_mm": solid.length * 1000.0,
+                "mass_g": solid.mass * 1000.0,
+                "modulus_mpa": solid.young / 1e6,
+                "plateau_mpa": solid.plateau / 1e6,
+                "peak_strain": dart.prior_strain,
+                "permanent_strain": residual,
+                "friction_n": friction,
+                "leak_mm": _leak_mm(leak),
+                "curve_strain": strain,
+                "curve_stress": [solid.stress_qs(e) / 1e6 for e in strain],
+                "fresh": _shot(constitutive_dart(solid, 0.0)),
                 "shot": _shot(dart),
             }
         )
-    return {
-        "materials": rows,
-        "bore_mm": bore,
-        "barrel_cm": BARREL * 100.0,
-    }
+    return {"materials": rows, "barrel_cm": BARREL * 100.0}
 
 
 class Handler(BaseHTTPRequestHandler):
@@ -152,13 +123,8 @@ class Handler(BaseHTTPRequestHandler):
             return
         query = parse_qs(parsed.query)
         try:
-            settings = {}
-            for key in ORDER:
-                settings[key] = (
-                    float(query.get(f"{key}_factor", ["1"])[0]),
-                    float(query.get(f"{key}_rate", ["0.25"])[0]),
-                )
-            payload = build_compare(settings)
+            hits = {key: float(query.get(f"{key}_hit", ["0"])[0]) for key in ORDER}
+            payload = build_compare(hits)
         except (ValueError, KeyError) as exc:
             self._send(400, str(exc).encode(), "text/plain")
             return
