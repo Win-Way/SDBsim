@@ -108,7 +108,7 @@ class Blaster:
     stroke: float = 0.050
     r_barrel: float = 0.0064
     # Connecting tube written as an equivalent barrel length in the sample calc:
-    # l3 * r3^2 / r2^2 = 0.010681 m. Split below assumes a 5 cm tube.
+    # l3 * r3^2 / r2^2 = 0.010681 m. Split below assumes a 2 cm tube.
     dead_length_equiv: float = 0.010681
     tube_length: float = 0.020
     # Estimated so the plunger finishes on a similar timescale to the dart.
@@ -122,6 +122,16 @@ class Blaster:
     temperature: float = 294.15
     patm: float = 101325.0
     dart: Dart = IA_DART
+    # Taped joints, as distances from the breech. Once the dart's rear face
+    # passes a joint, that joint can leak to the atmosphere through a hole of
+    # `joint_leak_diameter`. Both default to "no joints".
+    joints: tuple = ()
+    joint_leak_diameter: float = 0.0
+
+    @property
+    def swept_volume(self) -> float:
+        """Air the plunger pushes out over the full stroke."""
+        return self.stroke * self.area_plunger
 
     @property
     def area_plunger(self) -> float:
@@ -299,8 +309,12 @@ def simulate(
         # Orifice between plunger and barrel, plus blow-by around a distorted dart.
         mdot = _flow(p1, p2, b.area_orifice, b.discharge, b.temperature)
         mdot -= _flow(p2, p1, b.area_orifice, b.discharge, b.temperature)
-        leak = _flow(p2, b.patm, leak_area, 0.65, b.temperature)
-        leak -= _flow(b.patm, p2, leak_area, 0.65, b.temperature)
+        # Joints the dart has already passed are open to the atmosphere.
+        joints_behind = sum(1 for j in b.joints if x2 > j)
+        joint_area = joints_behind * math.pi * (b.joint_leak_diameter / 2.0) ** 2
+        total_leak_area = leak_area + joint_area
+        leak = _flow(p2, b.patm, total_leak_area, 0.65, b.temperature)
+        leak -= _flow(b.patm, p2, total_leak_area, 0.65, b.temperature)
 
         spring = b.spring_k * (b.stroke + b.preload - x1)
         seated = x1 >= b.stroke - 1e-6 and v1 >= 0.0

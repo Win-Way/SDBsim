@@ -54,3 +54,11 @@ The figure is `outputs/paper_constitutive.png`. The write-up of the solver, the 
 Open `http://127.0.0.1:8765`.
  
 <img width="800" height="921" alt="image" src="https://github.com/user-attachments/assets/b468b317-f38e-4938-9238-24627486b7cb" />
+
+Peak position
+-------------
+`peak_position.py` walks through why the calibrated model peaks at 19 cm when the chronograph peaks at 30 cm: the air budget (plunger swept volume versus barrel volume), a spring sweep that cannot move the peak, a stroke sweep that can, a test of the taped-joint idea that rules it out, and the residual pattern that points at the chronograph on short barrels. `docs/peak_position.md` is the written version and the measurement order.
+
+```bash
+.venv/bin/python peak_position.py
+```
